@@ -93,6 +93,42 @@ npm install --legacy-peer-deps   # --legacy-peer-deps avoids an npm 10 peer-reso
 npm run dev                      # http://localhost:5173
 ```
 
+### Optional phone wheel (local preview only)
+
+Use Node 22.12+ or 24 and a clean [Controller+ SDK](https://github.com/controller-plus/sdk)
+checkout beside this game. From the game directory after installing its dependencies:
+
+```bash
+git clone --depth 1 --branch v0.40.5 https://github.com/controller-plus/sdk.git ../sdk
+git -C ../sdk rev-parse HEAD  # 35e3a4132e9a8eced61333e1b179463ba9e55c09
+npm --prefix ../sdk ci --omit=dev --ignore-scripts
+npm run build -- --mode phone --outDir dist-phone
+node scripts/phone.mjs 192.168.1.42  # replace with this computer's private Wi-Fi IPv4 address
+```
+
+1. Open `http://127.0.0.1:4174/` on the computer. Choose **Phone wheel** (phone icon on smaller screens), then **Connect**.
+2. On the same trusted Wi-Fi, scan the QR with the phone camera. Open the link in the browser and tap **Skip** or use a nickname. No app or signup is needed. This local host issues a QR and a link only.
+3. Look for teal **P1 PHONE**. Choose a level, browse unlocked levels with **Previous** or **Next**, then tap **Play**. Or choose **Endless**. Drag the wheel with one thumb, hold **GAS** or **BRAKE** with the other. Slide up for more pedal. The minus and plus paddles make small left and right corrections.
+4. **PAUSE** or **START** opens resume, restart and home. **SOUND** or **SELECT** toggles mute. After a run, replay or take the next unlocked level. Normal heart costs apply.
+5. A lost phone pauses driving. Return in the same tab within five minutes to resume P1. Keyboard and touch stay available. To release P1, choose **P1 PHONE → Disconnect** on the computer (pause first on small screens). Stop the preview with Ctrl+C. Ordinary `npm run build` and `npm run dev` need no SDK.
+
+The preview runs the SDK's Node host adapter and serves its [integration license](https://github.com/controller-plus/sdk/blob/v0.40.5/LICENSE.md)
+at `/sdk/LICENSE.md`. Keep that license and vendor notices with the checkout.
+Only **Connect** loads `/sdk/src/relay-host.mjs` and its imports into the game
+and posts to `/relay/api/rooms` on the loopback preview. This starts the SDK
+browser controller (`/join`, `/sdk/`) and WebSocket (`/ws`) on the chosen
+address, port 4175. HTTP and WS are unencrypted. Keep the QR private and
+do not expose the server to the internet. The first phone with the link can drive.
+The SDK exchanges a nickname, temporary session identifiers, client capabilities,
+connection status, inputs and private controls locally. The preview replaces the
+SDK usage counter with a no-op. No public relay, directory lookup or WebRTC is
+used. Scores and saves stay in the computer browser, per origin.
+
+For a loopback test, omit the address from `node scripts/phone.mjs`. In another
+terminal run `CHROME_PATH=/usr/bin/chromium node scripts/test-phone.mjs` with a
+sandboxed Chrome or Chromium. The test uses the real SDK browser controller
+and simulated touches in a separate browser context.
+
 ## Production build & deployment
 
 ```bash

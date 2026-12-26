@@ -1674,3 +1674,33 @@ h1, h2, h3, p { margin-top: 0; }
     font-size: 15px; margin: 0;
   }
 }
+
+/* Optional local phone wheel */
+.phone-entry {
+  background: linear-gradient(#087e84, #005461);
+  border-color: #25dfc4; box-shadow: 0 5px 0 #003b49;
+}
+.phone-entry .side-big-title { font-size: 19px; }
+.phone-entry .side-big-sub { color: #c5fffa; }
+.wheel-dialog { padding: 0; text-align: center; max-width: 94vw; }
+.wheel-dialog::backdrop { background: rgba(18, 32, 62, 0.6); }
+.wheel-dialog .modal-text { margin: 12px 0; font-size: 16px; }
+.wheel-dialog a { color: #075ba7; font-weight: 600; }
+.wheel-qr {
+  display: block; width: min(100%, 40dvh, 320px); margin: 12px auto;
+  background: white; padding: 14px; border-radius: 16px;
+}
+.phone .phone-entry { margin: 10px 0; }
+.home-sub-actions .phone-entry {
+  margin: 0; padding: 4px; width: 44px; justify-content: center; flex: none;
+}
+.home-sub-actions .phone-entry > :not(:first-child) { display: none; }
+@media (min-width: 1150px) and (min-height: 541px), (min-width: 768px) and (orientation: portrait) {
+  .phone .phone-entry { display: none; }
+}
+@media (max-width: 420px), (max-height: 540px) {
+  .home-sub-actions:has(.phone-entry) { gap: 6px; }
+  .home-sub-actions:has(.phone-entry) .sub-action {
+    padding-inline: 6px; gap: 4px; font-size: 14px; flex: auto; justify-content: center; flex-wrap: wrap;
+  }
+}

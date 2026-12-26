@@ -12,6 +12,7 @@ import { TopHud, clickSfx } from '../components/ui'
 interface HomeProps {
   save: SaveData
   car: CarDef
+  phoneButton?: React.ReactNode
   currentLevel: number
   heartTimerLabel: string | null
   coinPulse: boolean
@@ -133,6 +134,7 @@ export function HomeScreen(props: HomeProps) {
             <Flag size={19} /> Endless
             {save.stats.endlessBest > 0 && <span className="sub-best">Best {fmt(save.stats.endlessBest)}</span>}
           </button>
+          {props.phoneButton}
         </div>
       </div>
     </section>
