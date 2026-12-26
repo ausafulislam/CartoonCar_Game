@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronLeft,
@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react'
 import { LEVELS, fmt, type CarDef, type LevelDef, type RunResult } from '../lib/gameData'
+import type { PhoneDriver } from '../lib/phone'
 import { audio } from '../lib/audio'
 import { createRacingGame, type HudState, type RacingApi, type SceneEvent, type TouchInput } from '../game/RacingScene'
 import { Stars, clickSfx } from './ui'
@@ -32,6 +33,10 @@ export interface FinishSummary {
 }
 
 interface GameViewportProps {
+  driver: PhoneDriver | null
+  phoneButton: React.ReactNode
+  pairing: boolean
+  onDismissHearts?: () => void
   level: LevelDef | null // null = endless
   car: CarDef
   boost: number
@@ -338,7 +343,7 @@ export function GameViewport(props: GameViewportProps) {
         case 'win': audio.win(); break
         case 'lose': audio.lose(); break
         case 'pauseKey':
-          setPaused((p) => !p)
+          if (!propsRef.current.pairing) setPaused((p) => !p)
           break
       }
     }
@@ -352,7 +357,19 @@ export function GameViewport(props: GameViewportProps) {
       shield: propsRef.current.shield,
       tires: propsRef.current.tires,
       input: inputRef.current,
-      onHud: (h) => applyHud(h),
+      wheel: propsRef.current.driver?.input,
+      onHud: (h) => {
+        applyHud(h)
+        // Mirror phone holds on the deck without changing the local pointer state.
+        const wheel = propsRef.current.driver?.input
+        if (wheel) {
+          const touch = inputRef.current
+          paintPad('left', touch.left || wheel.steer < 0)
+          paintPad('right', touch.right || wheel.steer > 0)
+          paintPad('up', touch.up || wheel.gas > 0)
+          paintPad('down', touch.down || wheel.brake > 0)
+        }
+      },
       onEvent: handleEvent,
       onFinish: (raw) => {
         if (finishedRef.current) return
@@ -363,6 +380,7 @@ export function GameViewport(props: GameViewportProps) {
       },
       onReady: (api) => {
         apiRef.current = api
+        if (propsRef.current.pairing) api.setPaused(true)
       },
     })
     gameRef.current = game
@@ -405,6 +423,31 @@ export function GameViewport(props: GameViewportProps) {
     apiRef.current?.restart()
     audio.startEngine()
   }
+
+  useLayoutEffect(() => {
+    const { driver, onExit, onDismissHearts } = props
+    if (!driver) return
+    if (props.pairing) {
+      driver.menu('Check the computer', [])
+    } else if (onDismissHearts) {
+      driver.menu('Out of hearts', [['back', 'Back', onDismissHearts]])
+    } else if (result) {
+      const next = result.summary.nextLevelId
+      driver.menu(result.raw.endless ? 'Endless run over' : result.raw.success ? 'Level complete!' : 'Crashed out', [
+        next !== null && ['next', `Level ${next}`, () => props.onNextLevel(next)],
+        ['retry', 'Replay', doRetry],
+        ['home', 'Home', onExit],
+      ])
+    } else if (paused) {
+      driver.menu('Paused', [
+        ['resume', 'Keep driving', () => setPaused(false)],
+        ['restart', 'Restart', doRetry],
+        ['home', 'Home', onExit],
+      ], 'Restart costs 1 heart')
+    } else {
+      driver.drive(() => setPaused(true), props.onToggleMute)
+    }
+  })
 
   const healthLeft = hud.maxHits - hud.hits
   const levelName = props.level ? `Level ${props.level.id} · ${props.level.name}` : 'Endless Mode'
@@ -548,6 +591,7 @@ export function GameViewport(props: GameViewportProps) {
               <button type="button" className="big-btn neutral" onClick={() => { clickSfx(); props.onExit() }}>
                 <Home size={19} /> Back to home
               </button>
+              {props.phoneButton}
             </div>
             <p className="result-note">Coins from an unfinished run are only banked when the run ends — finish the drive to keep them!</p>
           </div>
@@ -612,6 +656,7 @@ export function GameViewport(props: GameViewportProps) {
               <button type="button" className="big-btn neutral" onClick={() => { clickSfx(); props.onExit() }}>
                 <Home size={19} /> Home
               </button>
+              {props.phoneButton}
             </div>
           </div>
         </div>

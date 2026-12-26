@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Coins,
@@ -45,6 +45,8 @@ import {
   type SaveData,
   type UpgradeDef,
 } from './lib/gameData'
+import { PhoneDriver, type PhoneStatus } from './lib/phone'
+import { PhoneButton, PhoneControls } from './components/PhoneControls'
 import { audio } from './lib/audio'
 import { BottomNav, CoinPrice, Modal, Stars, clickSfx, type Tab } from './components/ui'
 import type { FinishSummary } from './components/GameViewport'
@@ -72,6 +74,8 @@ import { GarageScreen } from './screens/GarageScreen'
 import { ShopScreen } from './screens/ShopScreen'
 import { TrophiesScreen } from './screens/TrophiesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
+
+const PHONE_MODE = import.meta.env.MODE === 'phone'
 
 type ModalKind = 'levels' | 'daily' | 'earn' | 'hearts' | 'reset' | null
 type Purchase = { kind: 'car'; car: CarDef } | { kind: 'upgrade'; up: UpgradeDef } | null
@@ -166,6 +170,22 @@ export default function App() {
   const runReturnTab = useRef<Tab>('home')
   const prevCoins = useRef(save.coins)
   const musicStarted = useRef(false)
+
+  const [phoneStatus, setPhoneStatus] = useState<PhoneStatus>('idle')
+  const [pairing, setPairing] = useState(false)
+  const [driver] = useState(() => PHONE_MODE ? new PhoneDriver((status) => {
+    setPhoneStatus(status)
+    if (status === 'paired') setPairing(false)
+  }) : null)
+  useEffect(() => {
+    if (!driver) return
+    const stop = () => driver.disconnect()
+    window.addEventListener('pagehide', stop)
+    return () => {
+      window.removeEventListener('pagehide', stop)
+      stop()
+    }
+  }, [driver])
 
   /* --- PWA / service worker --- */
   const { updateServiceWorker } = useRegisterSW({
@@ -327,9 +347,10 @@ export default function App() {
       runReturnTab.current = tab
       setIntroLevel(null)
       setModal(null)
+      driver?.menu('Get ready', [])
       setPlaying({ level, key: Date.now() })
     },
-    [chargeHeart, tab],
+    [chargeHeart, driver, tab],
   )
 
   const exitRun = useCallback(() => {
@@ -533,6 +554,7 @@ export default function App() {
   )
 
   const handleReset = useCallback(() => {
+    driver?.disconnect()
     clearSave()
     const fresh = defaultSave()
     commit(fresh)
@@ -540,12 +562,46 @@ export default function App() {
     setTab('home')
     setModal(null)
     notify('Progress reset. Fresh start!')
-  }, [commit, notify])
+  }, [commit, driver, notify])
 
   const openIntro = useCallback((level: LevelDef) => {
     setModal(null)
     setIntroLevel(level)
   }, [])
+
+  // The computer owns the save, heart checks and unlocks. Never forward a
+  // phone-supplied level number or translate a button into a generic DOM click.
+  useLayoutEffect(() => {
+    if (!PHONE_MODE || !driver || playing) return
+    if (pairing) {
+      driver.menu('Check the computer', [])
+    } else if (modal || purchase) {
+      driver.menu(modal === 'hearts' ? 'Out of hearts' : 'Check the computer', [
+        modal === 'levels' && ['level', 'Choose level', () => openIntro(getLevel(currentLevel))],
+        ['back', 'Back', () => { setModal(null); setPurchase(null) }],
+      ])
+    } else if (introLevel) {
+      const { id, name } = introLevel
+      driver.menu(`Level ${id} · ${name}`, [
+        ['play', 'Play', () => startRun(introLevel)],
+        id > 1 && ['prev', 'Previous', () => openIntro(getLevel(id - 1))],
+        id < save.unlockedLevel && ['next', 'Next', () => openIntro(getLevel(id + 1))],
+        ['back', 'Back', () => setIntroLevel(null)],
+      ], '1 heart to start')
+    } else if (tab === 'home') {
+      driver.menu('Choose a drive', [
+        ['level', `Level ${currentLevel}`, () => openIntro(getLevel(currentLevel))],
+        ['endless', 'Endless', () => startRun(null)],
+      ], 'Open a level to browse unlocked tracks')
+    } else {
+      driver.menu('Check the computer', [['home', 'Home', () => setTab('home')]])
+    }
+  })
+
+  const phoneButton = PHONE_MODE && driver && <PhoneButton status={phoneStatus} onOpen={() => {
+    driver.pause?.()
+    setPairing(true)
+  }} />
 
   /* ------------------------------- render ------------------------------- */
   const dailyReady = canClaimDaily(save)
@@ -560,7 +616,8 @@ export default function App() {
       )}
       {/* Automatic install popup — replaces the old permanent Install Game button.
           Waits 10s, skips installed/unsupported browsers and never interrupts a run. */}
-      <InstallPopup busy={!!playing || !!modal || !!introLevel || !!purchase || needRefresh} />
+      <InstallPopup busy={pairing || phoneStatus === 'paired' || !!playing || !!modal || !!introLevel || !!purchase || needRefresh} />
+      {PHONE_MODE && driver && pairing && <PhoneControls driver={driver} status={phoneStatus} onClose={() => setPairing(false)} />}
       <aside className="side-info left" aria-label="Game menu">
         <img className="side-logo" src="/assets/brand-logo.png" alt="Cartoon Car Adventure" draggable={false} />
         <div className="side-player">
@@ -573,6 +630,7 @@ export default function App() {
             <span className="side-player-pill">Lv {save.unlockedLevel}</span>
           </span>
         </div>
+        {phoneButton}
         <button type="button" className="side-big-btn green" onClick={() => { clickSfx(); setModal('levels') }}>
           <span className="side-big-ico"><RefMap size={34} /></span>
           <span className="side-big-text">
@@ -596,6 +654,10 @@ export default function App() {
           <Suspense fallback={<div className="loading-race">🏁 Loading the race…</div>}>
           <GameViewport
             key={playing.key}
+            driver={driver}
+            phoneButton={phoneButton}
+            pairing={pairing}
+            onDismissHearts={modal === 'hearts' ? () => setModal(null) : undefined}
             level={playing.level}
             car={car}
             boost={save.boost}
@@ -617,6 +679,7 @@ export default function App() {
                   save={save}
                   car={car}
                   currentLevel={currentLevel}
+                  phoneButton={phoneButton}
                   heartTimerLabel={heartTimerLabel}
                   coinPulse={coinPulse}
                   onPlay={() => openIntro(getLevel(currentLevel))}

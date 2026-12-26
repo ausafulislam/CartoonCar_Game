@@ -35,6 +35,7 @@ export interface RacingOptions {
   shield: boolean
   tires: boolean
   input: TouchInput
+  wheel?: { steer: number; gas: number; brake: number }
   onHud: (h: HudState) => void
   onEvent: (e: SceneEvent) => void
   onFinish: (r: RunResult) => void
@@ -965,8 +966,11 @@ class RacingScene extends Phaser.Scene {
     const down = input.down || this.cursors.down.isDown || this.keyS.isDown
 
     const max = this.maxSpeed()
-    const targetSpeed = down ? 145 : up ? max : Math.min(308, max)
-    const rate = 255 * o.car.accel * (down ? 1.9 : 1)
+    const cruise = Math.min(308, max)
+    const brake = down ? 1 : o.wheel?.brake ?? 0
+    const gas = up ? 1 : o.wheel?.gas ?? 0
+    const targetSpeed = brake ? cruise - (cruise - 145) * brake : cruise + (max - cruise) * gas
+    const rate = 255 * o.car.accel * (brake ? 1.9 : 1)
     if (this.speed < targetSpeed) this.speed = Math.min(targetSpeed, this.speed + rate * dt)
     else this.speed = Math.max(targetSpeed, this.speed - rate * dt)
 
@@ -978,7 +982,7 @@ class RacingScene extends Phaser.Scene {
     // handling is a gameplay multiplier (1.0 – 1.5), so this lands at roughly
     // 430–650 px/s: the car crosses the 274 px wide road in ~0.4–0.6 s.
     const steerMax = 430 * o.car.handling * (o.tires ? 1.08 : 1)
-    const steerInput = (right ? 1 : 0) - (left ? 1 : 0)
+    const steerInput = left || right ? Number(right) - Number(left) : o.wheel?.steer ?? 0
     const minX = ROAD_LEFT + 30
     const maxX = ROAD_RIGHT - 30
     let targetVx = steerInput * steerMax
